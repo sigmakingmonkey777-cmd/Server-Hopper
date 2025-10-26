@@ -1,0 +1,164 @@
+-- LocalScript in StarterGui
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+
+-- Create the main frame
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ServerHopGUI"
+ScreenGui.Parent = player.PlayerGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 200, 0, 100)
+MainFrame.Position = UDim2.new(0.5, -100, 0.5, -50)
+MainFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = false -- We'll handle dragging manually
+MainFrame.Parent = ScreenGui
+
+-- Add corner rounding
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+-- Add drop shadow
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(20, 20, 20)
+UIStroke.Thickness = 2
+UIStroke.Parent = MainFrame
+
+-- Title bar
+local TitleBar = Instance.new("Frame")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, 0, 0, 25)
+TitleBar.Position = UDim2.new(0, 0, 0, 0)
+TitleBar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 8)
+TitleCorner.Parent = TitleBar
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Name = "TitleLabel"
+TitleLabel.Size = UDim2.new(1, 0, 1, 0)
+TitleLabel.Position = UDim2.new(0, 0, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "Server Hop"
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextScaled = true
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.Parent = TitleBar
+
+-- Server Hop button
+local HopButton = Instance.new("TextButton")
+HopButton.Name = "HopButton"
+HopButton.Size = UDim2.new(0.8, 0, 0.5, 0)
+HopButton.Position = UDim2.new(0.1, 0, 0.4, 0)
+HopButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+HopButton.BorderSizePixel = 0
+HopButton.Text = "SERVER HOP"
+HopButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+HopButton.TextScaled = true
+HopButton.Font = Enum.Font.Gotham
+HopButton.Parent = MainFrame
+
+local ButtonCorner = Instance.new("UICorner")
+ButtonCorner.CornerRadius = UDim.new(0, 6)
+ButtonCorner.Parent = HopButton
+
+-- Dragging variables
+local dragging = false
+local dragInput
+local dragStart
+local startPos
+
+-- Function to make frame draggable
+local function update(input)
+	local delta = input.Position - dragStart
+	MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+TitleBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = MainFrame.Position
+		
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+TitleBar.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		update(input)
+	end
+end)
+
+-- Button hover effects
+HopButton.MouseEnter:Connect(function()
+	TweenService:Create(HopButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(80, 80, 80)}):Play()
+end)
+
+HopButton.MouseLeave:Connect(function()
+	TweenService:Create(HopButton, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(60, 60, 60)}):Play()
+end)
+
+-- Server hop function
+local function serverHop()
+	local placeId = game.PlaceId
+	local servers = {}
+	
+	-- Get game's job IDs (servers)
+	local success, result = pcall(function()
+		return game:GetService("HttpService"):JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/"..placeId.."/servers/Public?sortOrder=Desc&limit=100"))
+	end)
+	
+	if success and result and result.data then
+		for _, server in pairs(result.data) do
+			if server.playing < server.maxPlayers and server.id ~= game.JobId then
+				table.insert(servers, server.id)
+			end
+		end
+		
+		if #servers > 0 then
+			-- Select random server
+			local randomServer = servers[math.random(1, #servers)]
+			HopButton.Text = "JOINING..."
+			HopButton.BackgroundColor3 = Color3.fromRGB(0, 100, 0)
+			
+			-- Teleport to random server
+			TeleportService:TeleportToPlaceInstance(placeId, randomServer, player)
+		else
+			HopButton.Text = "NO SERVERS!"
+			HopButton.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+			wait(2)
+			HopButton.Text = "SERVER HOP"
+			HopButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+		end
+	else
+		HopButton.Text = "ERROR!"
+		HopButton.BackgroundColor3 = Color3.fromRGB(100, 0, 0)
+		wait(2)
+		HopButton.Text = "SERVER HOP"
+		HopButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+	end
+end
+
+-- Connect button click
+HopButton.MouseButton1Click:Connect(serverHop)
